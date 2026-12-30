@@ -28,9 +28,11 @@ enum Handicap: String, Codable, CaseIterable, Identifiable {
 }
 
 extension Level {
-    var name: String { ["ひよこ", "こいぬ", "きつね", "たか", "りゅう"][rawValue - 1] }
-    var emoji: String { ["🐥", "🐶", "🦊", "🦅", "🐲"][rawValue - 1] }
-    var detail: String { ["よくうっかりする。最初の一勝に", "ときどきミスをする", "駒の損得をきちんと読む", "数手先まで読んでくる", "このアプリの最強。腕だめしに"][rawValue - 1] }
+    var name: String { ["ひよこ", "うさぎ", "こいぬ", "きつね", "たか", "りゅう"][order - 1] }
+    var emoji: String { ["🐥", "🐰", "🐶", "🦊", "🦅", "🐲"][order - 1] }
+    var detail: String { ["よくうっかりする。最初の一勝に", "うっかりはするけれど、詰ませるのは得意", "ときどきミスをする", "駒の損得をきちんと読む", "数手先まで読んでくる", "このアプリの最強。腕だめしに"][order - 1] }
+    /// 勝つと何級・何段か
+    var goal: String { let m = Standing.milestone(for: self); return m.wins == 1 ? "勝てば\(m.title)" : "\(m.wins)勝で\(m.title)" }
 }
 extension PlayStyle {
     var name: String {
@@ -109,7 +111,7 @@ func reason(_ p: Position, _ m: Move) -> String {
 
 @MainActor @Observable
 final class GameModel {
-    struct Saved: Codable { var setup: GameSetup; var moves: [Move] }
+    struct Saved: Codable { var setup: GameSetup; var moves: [Move]; var helped: Bool? }
     struct Warning { let text: String; let loss: Int }
     enum Outcome { case win, lose, draw }
 
@@ -124,12 +126,16 @@ final class GameModel {
     private(set) var outcome: Outcome?
     private(set) var ending = ""
     private(set) var evalForUser = 0
+    /// ヒントか待ったを使ったか(先生に止められて考え直すのは含まない)
+    private(set) var helped = false
+    /// 昇級・昇段の節目に数える対局か
+    var isSolo: Bool { setup.handicap == .none && !helped }
     @ObservationIgnored private let brain = Brain()
     @ObservationIgnored private var token = 0
     @ObservationIgnored var onFinish: (Bool) -> Void = { _ in }
 
-    init(setup: GameSetup, resume: [Move] = []) {
-        self.setup = setup
+    init(setup: GameSetup, resume: [Move] = [], helped: Bool = false) {
+        self.setup = setup; self.helped = helped
         let p = Position(sfen: setup.handicap.sfen)!
         positions = [p]
         board = BoardModel(p, bottom: setup.userSide)
@@ -143,7 +149,7 @@ final class GameModel {
     static func load() -> Saved? { UserDefaults.standard.data(forKey: "game").flatMap { try? JSONDecoder().decode(Saved.self, from: $0) } }
     private func save() {
         if outcome != nil || moves.isEmpty { UserDefaults.standard.removeObject(forKey: "game") }
-        else if let d = try? JSONEncoder().encode(Saved(setup: setup, moves: moves)) { UserDefaults.standard.set(d, forKey: "game") }
+        else if let d = try? JSONEncoder().encode(Saved(setup: setup, moves: moves, helped: helped)) { UserDefaults.standard.set(d, forKey: "game") }
     }
 
     var myTurn: Bool { board.position.side == setup.userSide }
@@ -229,6 +235,7 @@ final class GameModel {
         guard outcome == nil else { return }
         let count = positions.indices.dropLast().last { positions[$0].side == setup.userSide }
         guard let count else { return }
+        if warning == nil { helped = true }
         token += 1; warning = nil; mood = .normal
         positions = Array(positions[...count]); moves = Array(moves.prefix(count))
         board.set(positions.last!, last: moves.last); save()
@@ -246,7 +253,7 @@ final class GameModel {
             guard my == token else { return }
             board.active = true
             guard let m = r.move else { return }
-            board.hint = m
+            board.hint = m; helped = true; save()
             comment = "おすすめは \(p.notation(m, previousTo: moves.last?.to))。\(reason(p, m))"
         }
     }

@@ -1,8 +1,11 @@
 import Foundation
 
 public enum Level: Int, CaseIterable, Codable, Sendable, Identifiable {
-    case first = 1, easy, normal, hard, master
+    // 並びは弱い順。rawValue は端末に保存しているので、あとから足した rabbit は末尾の番号にしてある。
+    case first = 1, rabbit = 6, easy = 2, normal = 3, hard = 4, master = 5
     public var id: Int { rawValue }
+    /// 弱い方から 1, 2, 3 …
+    public var order: Int { Self.allCases.firstIndex(of: self)! + 1 }
 }
 
 public enum PlayStyle: String, CaseIterable, Codable, Sendable, Identifiable {
@@ -42,9 +45,11 @@ extension Engine {
         switch level {
         case .master: return search(p, maxDepth: 30, time: 2.5).move
         case .hard: return search(p, maxDepth: 5, time: 1.2).move
-        case .first, .easy, .normal:
-            if level == .first && Int.random(in: 0..<100) < 20 { return legal.randomElement() }
-            let noise = level == .first ? 320 : (level == .easy ? 140 : 45)
+        case .first, .rabbit, .easy, .normal:
+            // うっかり(でたらめな手)の割合。ひよこは加えて、優勢になると詰ませ方が分からなくなる
+            let slip = level == .first ? 20 : (level == .rabbit ? 15 : 0)
+            if Int.random(in: 0..<100) < slip { return legal.randomElement() }
+            let noise = level == .normal ? 45 : (level == .easy ? 140 : 320)
             var best: (Int, Move)?
             for m in legal {
                 let q = p.playing(m)

@@ -7,6 +7,7 @@ struct HomeView: View {
     @State private var lesson: Lesson?
     @State private var tsume: Tsume?
     @State private var settings = false
+    @State private var graduation = false
     @Environment(\.horizontalSizeClass) private var sizeClass
 
     var body: some View {
@@ -15,6 +16,18 @@ struct HomeView: View {
                 VStack(spacing: 22) {
                     hero
                     VStack(spacing: 22) {
+                        if progress.standing.graduated {
+                            Button { graduation = true } label: {
+                                HStack(spacing: 12) {
+                                    Image(systemName: "graduationcap.fill").font(.title2).foregroundStyle(Theme.accent)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text("卒業おめでとうございます").font(.headline).foregroundStyle(Theme.ink)
+                                        Text("はと先生からの、次の一歩のおすすめ").font(.footnote).foregroundStyle(Theme.sub)
+                                    }
+                                    Spacer(minLength: 0); Image(systemName: "chevron.right").foregroundStyle(Theme.sub)
+                                }.card(14)
+                            }.buttonStyle(.plain)
+                        }
                         daily
                         ForEach(Curriculum.chapters) { ChapterCard(chapter: $0) { lesson = $0 } }
                     }
@@ -29,7 +42,16 @@ struct HomeView: View {
             .navigationDestination(item: $lesson) { LessonView(lesson: $0) { lesson = $0 }.id($0.id) }
             .navigationDestination(item: $tsume) { TsumeView(first: $0) }
             .sheet(isPresented: $settings) { SettingsView() }
+            .sheet(isPresented: $graduation) { GraduationView() }
         }
+    }
+
+    private var nextStep: String {
+        let s = progress.standing
+        guard let n = s.next else { return "これより上はありません。お見事です!" }
+        let win = "\(n.level.emoji)\(n.level.name)に" + (n.wins == 1 ? "勝つと" : "あと\(s.winsLeft)勝で") + n.title
+        guard let p = s.pointsLeft else { return win }
+        return "次の級まで あと\(p)点\n\(win)"
     }
 
     private var hero: some View {
@@ -44,11 +66,11 @@ struct HomeView: View {
                     GeometryReader { g in
                         ZStack(alignment: .leading) {
                             Capsule().fill(.white.opacity(0.22))
-                            Capsule().fill(Theme.gold).frame(width: max(8, g.size.width * progress.rankProgress))
+                            Capsule().fill(Theme.gold).frame(width: max(8, g.size.width * progress.standing.progress))
                         }
                     }
                     .frame(height: 8).accessibilityHidden(true)
-                    Text(progress.rankProgress >= 1 ? "免許皆伝です!" : "次の昇級・昇段まで あと\(progress.toNext)点")
+                    Text(nextStep).fixedSize(horizontal: false, vertical: true)
                         .font(.footnote).foregroundStyle(.white.opacity(0.85))
                     if progress.streak > 0 {
                         Label("\(progress.streak)日連続で稽古中", systemImage: "flame.fill").font(.footnote.bold()).foregroundStyle(Theme.gold)

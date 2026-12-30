@@ -14,6 +14,8 @@ final class ProgressStore {
         var streak = 0
         var lastDay = ""
         var today: Set<String> = []     // その日に済ませた稽古
+        // あとから足した項目。前の版の記録も読めるように省略可能にしておく
+        var solo: [Int: Int]?           // 平手で、ヒントも待ったも使わずに勝った数
     }
     private(set) var data: Data {
         didSet { if let d = try? JSONEncoder().encode(data) { UserDefaults.standard.set(d, forKey: "progress") } }
@@ -52,10 +54,11 @@ final class ProgressStore {
         data.tsume.insert(tsume.id)
         practiced("tsume", xp: gain); return gain
     }
-    @discardableResult func finishGame(won: Bool, level: Level) -> Int {
-        let gain = won ? 30 + level.rawValue * 10 : 15
+    @discardableResult func finishGame(won: Bool, level: Level, solo: Bool) -> Int {
+        let gain = won ? 30 + level.order * 10 : 15
         data.games += 1
         if won { data.wins[level.rawValue, default: 0] += 1 }
+        if won && solo { data.solo = (data.solo ?? [:]).merging([level.rawValue: 1], uniquingKeysWith: +) }
         practiced("game", xp: gain); return gain
     }
     func toggleSkip(_ c: Chapter) {
@@ -75,10 +78,9 @@ final class ProgressStore {
     }
 
     // MARK: 段級位(アプリ内の目安)
-    static let step = 90
-    var rankIndex: Int { min(data.xp / Self.step, Self.ranks.count - 1) }
-    var rank: String { Self.ranks[rankIndex] }
-    var rankProgress: Double { rankIndex == Self.ranks.count - 1 ? 1 : Double(data.xp % Self.step) / Double(Self.step) }
-    var toNext: Int { Self.step - data.xp % Self.step }
-    static let ranks = ["十五級", "十四級", "十三級", "十二級", "十一級", "十級", "九級", "八級", "七級", "六級", "五級", "四級", "三級", "二級", "一級", "初段", "二段", "三段"]
+    var standing: Standing {
+        Standing(points: data.xp, wins: Dictionary(uniqueKeysWithValues: (data.solo ?? [:]).compactMap { k, v in Level(rawValue: k).map { ($0, v) } }))
+    }
+    var rank: String { standing.title }
+    func soloWins(_ l: Level) -> Int { data.solo?[l.rawValue] ?? 0 }
 }

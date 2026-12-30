@@ -5,14 +5,16 @@ struct PlaySetupView: View {
     @State private var setup = GameSetup()
     @State private var game: Start?
     @State private var saved = GameModel.load()
-    struct Start: Hashable { let id = UUID(); let setup: GameSetup; let moves: [Move] }
+    @State private var chosen = false
+    @Environment(ProgressStore.self) private var progress
+    struct Start: Hashable { let id = UUID(); let setup: GameSetup; let moves: [Move]; var helped = false }
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
                     if let s = saved {
-                        Button { game = Start(setup: s.setup, moves: s.moves) } label: {
+                        Button { game = Start(setup: s.setup, moves: s.moves, helped: s.helped ?? false) } label: {
                             HStack {
                                 Text(s.setup.level.emoji).font(.largeTitle)
                                 VStack(alignment: .leading) { Text("対局の続きから").font(.headline); Text("\(s.setup.level.name)と対局中・\(s.moves.count)手目まで").font(.footnote) }
@@ -29,6 +31,10 @@ struct PlaySetupView: View {
                                         Text(l.emoji).font(.title)
                                         VStack(alignment: .leading, spacing: 2) { Text(l.name).font(.headline).foregroundStyle(Theme.ink); Text(l.detail).font(.footnote).foregroundStyle(Theme.sub) }
                                         Spacer()
+                                        VStack(alignment: .trailing, spacing: 2) {
+                                            Text(l.goal).font(.caption.bold()).foregroundStyle(Theme.good)
+                                            if progress.soloWins(l) > 0 { Text("自力で\(progress.soloWins(l))勝").font(.caption2).foregroundStyle(Theme.sub) }
+                                        }.fixedSize()
                                         Image(systemName: setup.level == l ? "checkmark.circle.fill" : "circle").foregroundStyle(setup.level == l ? Theme.accent : Theme.line).font(.title3)
                                     }
                                     .padding(12).background(Theme.card, in: RoundedRectangle(cornerRadius: 14))
@@ -38,6 +44,7 @@ struct PlaySetupView: View {
                             }
                         }
                     }
+                    Text("級や段がかかるのは、平手で、ヒントと待ったを使わずに勝った対局です。先生モードの注意は受けてもかまいません。").font(.footnote).foregroundStyle(Theme.sub)
                     group("相手の戦法") {
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 92), spacing: 8)], spacing: 8) {
                             ForEach(PlayStyle.allCases) { s in
@@ -74,8 +81,12 @@ struct PlaySetupView: View {
                 .padding(16).frame(maxWidth: 1040)
             }
             .frame(maxWidth: .infinity).background(Theme.ground).navigationTitle("対局")
-            .navigationDestination(item: $game) { GameView(setup: $0.setup, moves: $0.moves).id($0.id) }
-            .onAppear { saved = GameModel.load() }
+            .navigationDestination(item: $game) { GameView(setup: $0.setup, moves: $0.moves, helped: $0.helped).id($0.id) }
+            .onAppear {
+                saved = GameModel.load()
+                // 最初は、次の節目の相手を選んでおく
+                if !chosen { chosen = true; setup.level = progress.standing.next?.level ?? .master }
+            }
         }
     }
     private func group<C: View>(_ t: String, @ViewBuilder _ c: () -> C) -> some View {
@@ -87,12 +98,14 @@ struct GameView: View {
     @State private var game: GameModel
     @State private var gained: Int?
     @State private var confirmResign = false
+    @State private var promoted: String?
+    @State private var graduation = false
     @State private var review = false
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(ProgressStore.self) private var progress
     @Environment(\.dismiss) private var dismiss
 
-    init(setup: GameSetup, moves: [Move]) { _game = State(initialValue: GameModel(setup: setup, resume: moves)) }
+    init(setup: GameSetup, moves: [Move], helped: Bool) { _game = State(initialValue: GameModel(setup: setup, resume: moves, helped: helped)) }
 
     var body: some View {
         BoardStage(model: game.board) {
@@ -115,8 +128,14 @@ struct GameView: View {
         .navigationTitle("\(game.setup.level.emoji) \(game.setup.level.name)  \(game.moves.count)手目").navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)
         .onAppear {
-            game.onFinish = { won in gained = progress.finishGame(won: won, level: game.setup.level) }
+            game.onFinish = { won in
+                let before = progress.standing
+                gained = progress.finishGame(won: won, level: game.setup.level, solo: game.isSolo)
+                if progress.standing.rank > before.rank { promoted = progress.rank }
+                if progress.standing.graduated && !before.graduated { graduation = true }
+            }
         }
+        .sheet(isPresented: $graduation) { GraduationView() }
         .onDisappear { if !review { game.stop() } }
         .navigationDestination(isPresented: $review) { ReviewView(setup: game.setup, positions: game.positions, moves: game.moves) }
     }
@@ -153,6 +172,11 @@ struct GameView: View {
                 Spacer(minLength: 0)
             }
             Text(game.comment).font(.callout).foregroundStyle(Theme.ink).frame(maxWidth: .infinity, alignment: .leading)
+            if let promoted { Label("\(promoted)になりました!", systemImage: "rosette").font(.headline).foregroundStyle(Theme.accent).frame(maxWidth: .infinity, alignment: .leading) }
+            if game.outcome == .win && !game.isSolo {
+                Text(game.setup.handicap == .none ? "ヒントか待ったを使ったので、級や段の勝ちには数えません。" : "駒落ちなので、級や段の勝ちには数えません。")
+                    .font(.footnote).foregroundStyle(Theme.sub).frame(maxWidth: .infinity, alignment: .leading)
+            }
         }.card(14)
     }
 }
