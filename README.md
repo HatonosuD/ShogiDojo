@@ -60,3 +60,17 @@ cd ShogiCore && swift test --parallel
 
 - Bundle ID / SKU: `tokyo.hatonosu.shogidojo`
 - 開発: 鳩ノ巣工房
+
+## ライセンス
+
+コードと教材は [MIT ライセンス](LICENSE)で公開しています。著作権表示を残せば、自由に使用・改変・再配布できます。
+
+ただし、次のものは MIT ライセンスの対象外です。無断での使用や再配布はご遠慮ください。改変版を公開するときは、別のものに差し替えてください。
+
+- 「はと先生」のキャラクターの絵(`ShogiDojo/Theme.swift` の `HatoTeacher` が描くものを含む)
+- 「はと先生」の名前と、それを含むアプリ名
+- アプリアイコン(`ShogiDojo/Assets.xcassets/AppIcon.appiconset/`)
+
+The MIT License covers the source code and lesson content only. The "Hato-sensei" (はと先生) character artwork, name and app icon are excluded; all rights reserved.
+
+Copyright (c) 2026 鳩ノ巣工房 (HATONOSU LABO)
