@@ -49,7 +49,6 @@
 |---|---|
 | `ShogiDojo/` | 画面(SwiftUI) |
 | `ShogiCore/` | ルール、将棋エンジン、詰将棋ソルバー、教材、段級位 |
-| `docs/` | 告知文など |
 
 教材は `Curriculum.swift` と `TsumeBook.swift`、段級位の配分は `Standing.swift` にあります。直したら必ずテストを実行してください。手順の反則、教える手の大きな損、詰将棋の余詰などを検出します。
 
